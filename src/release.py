@@ -506,9 +506,18 @@ def publish_to_repo(settings, serial, names, archive_path, message, report):
             + repo
             + ' ("repo" under "release" in codescribe.json). Clone the release repository there first.'
         )
-    code, _output, errors = git("rev-parse", "--show-toplevel")
+    code, output, errors = git("rev-parse", "--show-toplevel")
     if code != 0:
         raise ReleaseError(repo + " is not a git checkout: " + _last_line(errors))
+    # A folder inside a checkout would put the archives into that checkout and push them to its server.
+    code, prefix, _errors = git("rev-parse", "--show-prefix")
+    if code != 0 or prefix.strip():
+        raise ReleaseError(
+            repo
+            + " is a folder inside the git checkout "
+            + _last_line(output)
+            + ', not the clone of the release repository itself ("repo" under "release" in codescribe.json).'
+        )
 
     code, _output, errors = git("pull", "--ff-only")
     if code != 0:

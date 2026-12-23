@@ -206,7 +206,7 @@ The settings are in the `codescribe.json` next to the `.project`, beside the mod
 
 | Setting   | Meaning                                                                                                                                                                                                  |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`    | A clone of the release repository. The archive is written to `<repo>/<serial>/`, committed and pushed (`git push origin HEAD`) with the git login of this PC. A numbered release is also written as `<serial>_latest.tgz`. |
+| `repo`    | A clone of the release repository: the folder of the clone itself, a folder inside a checkout is refused. The archive is written to `<repo>/<serial>/`, committed and pushed (`git push origin HEAD`) with the git login of this PC. A numbered release is also written as `<serial>_latest.tgz`. |
 | `folder`  | Any folder on this PC. The archive is written there as `<serial>_<version>.tgz`.                                                                                                                          |
 | `serial`  | The serial number the question proposes.                                                                                                                                                                 |
 | `version` | The version the question proposes. `latest` if not set.                                                                                                                                                  |

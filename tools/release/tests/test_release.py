@@ -601,6 +601,26 @@ else:
             "x",
             NOW,
         )
+    # "repo" is a folder inside a checkout: nothing is written, committed or pushed, and the message names the checkout.
+    git(first, "pull", "-q", "--ff-only", "origin", "main")
+    subfolder = os.path.join(first, "Releases")
+    os.makedirs(subfolder)
+    server_before = git(server, "rev-parse", "main")
+    first_before = git(first, "rev-parse", "HEAD")
+    try:
+        release.make_release(
+            in_visu, release.Settings(repo=subfolder), "m1001", "1.9", "Machine.project", "x", NOW + 240
+        )
+        message = "no ReleaseError"
+    except release.ReleaseError as error:
+        message = str(error).replace("\\", "/")
+    check("repo folder inside a checkout is refused", "is a folder inside the git checkout" in message, repr(message))
+    check("the message names the checkout", "/first," in message, repr(message))
+    check_equal("nothing is written into that folder", os.listdir(subfolder), [])
+    check_equal("nothing is committed in that checkout", git(first, "rev-parse", "HEAD"), first_before)
+    check_equal("that checkout stays clean", git(first, "status", "--porcelain"), "")
+    check_equal("nothing is pushed", git(server, "rev-parse", "main"), server_before)
+
     check_raises(
         "git program that does not exist",
         "Could not start",
