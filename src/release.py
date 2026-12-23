@@ -25,7 +25,7 @@ version number or ``latest``:
         SHA256SUMS                    sha256sum format, one line per other file
         Application/Application.app
         Application/Application.crc
-        visu/<screen files>
+        visu/<screen files>           names in lower case, as the controller holds them
 
 The update script on the machine checks the serial number and the checksums
 before it installs anything. A release with a version number is written under
@@ -248,7 +248,9 @@ def collect_files(build_folder):
             if len(parts) == 1 and file_name.lower() in (application + ".app", application + ".crc"):
                 name = APPLICATION_NAME + "/" + APPLICATION_NAME + file_name.lower()[-4:]
             else:
-                name = "visu/" + "/".join(_below_visu(parts))
+                # The controller holds its screen files in lower case, whatever their names are in CODESYS. A file
+                # that kept its capitals would land beside the one in use and never be read.
+                name = "visu/" + "/".join(_below_visu(parts)).lower()
             try:
                 name.encode("ascii")
             except UnicodeError:

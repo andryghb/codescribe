@@ -308,6 +308,15 @@ in_plclogic = make_build(
 check_equal("screen files in PlcLogic/Visu", names_of(in_plclogic), EXPECTED)
 capitals = make_build("capitals", {"APPLICATION.APP": APP, "application.CRC": CRC})
 check_equal("application files in other letter case", names_of(capitals), EXPECTED[:2])
+mixed_case = make_build(
+    "mixed_case",
+    {"Application.app": APP, "Application.crc": CRC, "Visu/GlobalTextList.txt": b"t", "Visu/Img/Lacing.PNG": b"p"},
+)
+check_equal(
+    "screen file names and their folders are put in lower case",
+    names_of(mixed_case)[2:],
+    ["visu/globaltextlist.txt", "visu/img/lacing.png"],
+)
 check_equal("screen files are counted", release.count_screen_files(release.collect_files(flat)), 3)
 check_equal("no screen files", release.count_screen_files(release.collect_files(capitals)), 0)
 
@@ -326,6 +335,12 @@ check_raises(
     "end up as visu/main.htm",
     release.collect_files,
     make_build("twice", {"Application.app": APP, "Application.crc": CRC, "main.htm": b"a", "visu/main.htm": b"b"}),
+)
+check_raises(
+    "two files whose names differ in letter case only",
+    "end up as visu/main.htm",
+    release.collect_files,
+    make_build("twice_case", {"Application.app": APP, "Application.crc": CRC, "Main.HTM": b"a", "visu/main.htm": b"b"}),
 )
 check_raises(
     "file name outside ASCII",

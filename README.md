@@ -221,6 +221,7 @@ Things to know:
 - git runs without a window and cannot ask for a password or a passphrase. Clone the release repository so that a push works without a question: over HTTPS with the credential manager of Git for Windows, or over SSH with the key in an agent. If the push fails, the release stays committed in the clone and the dialog says so: run `git push` there.
 - A release under a version number that exists already replaces that archive. The earlier one stays in the history of the repository.
 - The `source` line of the manifest is the commit of the checkout that holds the exported source folder (`<project_name>`), with `+changes` when that folder has uncommitted changes. Export and commit before a release to make it exact.
+- Visualization files are packed with their names in lower case, as the controller holds them (`GlobalTextList.txt` becomes `visu/globaltextlist.txt`). A file that kept its capitals would be put beside the one the controller reads.
 - The message view lists every file CODESYS wrote. A release without visualization files is made with a warning: the machine then keeps the screens it has.
 
 ## Project Templates
