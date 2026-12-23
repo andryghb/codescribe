@@ -85,7 +85,9 @@ The import starts without asking for confirmation; full mode still asks, as it r
 
 ### Templates
 
-`Save As Template` removes from the template copy only what the ST-only import can recreate: ST POUs whose members are all structured text, DUTs, GVLs, and the structured text members of POUs it has to keep. Graphical POUs, task configuration, devices, communication and visualisations stay in the template. `Update From Template` copies the template over the project and runs the same import, so it shows the same report with everything under **Added**.
+`Save As Template` removes from the template copy only what the ST-only import can recreate: ST POUs whose members are all structured text, DUTs, plain GVLs, and the structured text members of POUs it has to keep. Graphical POUs, persistent variable lists, task configuration, devices, communication and visualisations stay in the template. A persistent list stays because the ScriptEngine can only create a plain GVL; the import updates the one in the template in place, so it stays a persistent list. A template saved by an earlier version holds no persistent list, and the import brings it back as a plain GVL: save the template again, from a project whose list is still a persistent list. `Update From Template` copies the template over the project and runs the same import, so it shows the same report with everything under **Added**.
+
+`Save As Template` copies the project file on disk, so it refuses to run while the open project has unsaved changes. `Update From Template` first checks the export folder the way the import does, while the working project is still open: if the folder is missing, or holds no `.st` file while the project still has structured text, it stops and nothing is changed. Before the template goes over the project file it keeps a copy of that file, as last saved, as `<project_name>_before_update.project` beside it, replaced on every update. Nothing restores it automatically; if the update goes wrong, the error dialog names the copy to open.
 
 ### Not tracked in this mode
 
@@ -96,7 +98,7 @@ The project template carries all of this, and a change to it is not seen in git:
 - Interfaces (not exported in either mode yet)
 - CANopen manager and slave changes: like the task configuration, the xml shows them in a diff but they are never imported
 - Every other device, communication, EVCs, text lists, image pools and the manager objects
-- The network settings of a network variable list: an existing list is updated in place and keeps them, but one created from a template becomes a plain GVL
+- The network settings of a network variable list: an existing list is updated in place and keeps them, but one created from a template becomes a plain GVL (a persistent list, by contrast, stays in the template)
 
 ## What gets exported (full mode)
 
