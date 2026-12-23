@@ -39,6 +39,9 @@ def delete_old_templates(template_paths):
 try:
     print_python_version()
     assert_project_open()
+    # The template is a copy of the file on disk, so changes not yet saved
+    # (devices, task configuration, visualisations) would be missing from it.
+    assert_project_saved(scriptengine.projects.primary)
 
     template_paths, template_versions = find_template_paths_and_versions(scriptengine.projects.primary)
     new_template_version = get_new_template_version(template_versions)

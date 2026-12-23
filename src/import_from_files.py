@@ -112,6 +112,46 @@ def import_from_files(project):
     return None
 
 
+def check_source_folder(project):
+    """Raise where import_from_files would refuse the export folder or miss part of it.
+
+    Changes nothing. Update From Template runs it while the working project is
+    still open, as the template is copied over the project file before the
+    import starts and the import's own checks would come too late.
+    """
+    src_folder = get_src_folder(project)
+    assert_path_exists(src_folder)
+    st_only = is_st_only(project)
+    devices = list(get_device_entrypoints(project))
+    for device_obj in devices:
+        if st_only:
+            _st_only_device_folder(src_folder, device_obj, find_application(device_obj), len(devices))
+            continue
+        device_folder = os.path.join(src_folder, device_obj.get_name())
+        assert_path_exists(device_folder)
+        assert_path_exists(os.path.join(device_folder, "application"))
+
+
+def _st_only_device_folder(src_folder, device_obj, application, device_count):
+    """(folder, legacy) the ST-only import reads for one device, once it is there and safe to apply."""
+    folder, legacy = st_files.device_import_folder(src_folder, device_obj.get_name(), device_count == 1)
+    assert_path_exists(folder)
+
+    # An export folder with no .st file at all would remove every tracked
+    # object from the project, and is almost always the wrong folder (an
+    # empty checkout, a mistyped project name). Refuse rather than empty
+    # the project; a project with nothing to remove goes through.
+    if st_sync.has_tracked_objects(application) and not st_sync.folder_has_st_files(folder):
+        raise ValueError(
+            "No .st file found under "
+            + folder
+            + ", so importing it would remove every POU, DUT and GVL from the project. Nothing was changed."
+            + " Export To Files writes the folder; if the project really has no structured text left,"
+            + " delete the objects in CODESYS."
+        )
+    return folder, legacy
+
+
 def import_st_only(project, src_folder):
     # Only the applications are read, from where the ST-only export writes
     # them (st_files.device_import_folder). Devices, communication and every
@@ -120,27 +160,13 @@ def import_st_only(project, src_folder):
     devices = list(get_device_entrypoints(project))
     for device_obj in devices:
         application = find_application(device_obj)
-        folder, legacy = st_files.device_import_folder(src_folder, device_obj.get_name(), len(devices) == 1)
+        folder, legacy = _st_only_device_folder(src_folder, device_obj, application, len(devices))
         if legacy:
             print(
                 "Reading "
                 + folder
                 + " (the <device>/application layout of earlier exports);"
                 + " the next export writes the application's contents directly into the export folder."
-            )
-        assert_path_exists(folder)
-
-        # An export folder with no .st file at all would remove every tracked
-        # object from the project, and is almost always the wrong folder (an
-        # empty checkout, a mistyped project name). Refuse rather than empty
-        # the project; a project with nothing to remove goes through.
-        if st_sync.has_tracked_objects(application) and not st_sync.folder_has_st_files(folder):
-            raise ValueError(
-                "No .st file found under "
-                + folder
-                + ", so importing it would remove every POU, DUT and GVL from the project. Nothing was changed."
-                + " Export To Files writes the folder; if the project really has no structured text left,"
-                + " delete the objects in CODESYS."
             )
 
         # The device name only disambiguates when there is more than one.
