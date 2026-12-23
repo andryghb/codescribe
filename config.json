@@ -33,5 +33,12 @@
         "Icon": "codescribe\\icons\\update_from_template.ico",
         "Path": "codescribe\\src\\script_update_from_template.py",
         "Params": []
+    },
+    {
+        "Name": "Release",
+        "Desc": "Build the boot application, pack it as a release for one machine and publish it.",
+        "Icon": "codescribe\\icons\\release.ico",
+        "Path": "codescribe\\src\\script_release.py",
+        "Params": []
     }
 ]

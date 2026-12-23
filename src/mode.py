@@ -29,10 +29,11 @@ def config_path(project):
     return os.path.join(os.path.dirname(project.path), CONFIG_FILE_NAME)
 
 
-def read_mode(project):
+def load_config(project):
+    """The JSON object of the project's codescribe.json, empty when there is no such file."""
     path = config_path(project)
     if not os.path.exists(path):
-        return DEFAULT_MODE
+        return {}
 
     with open_utf8(path, "r") as f:
         text = f.read()
@@ -46,8 +47,12 @@ def read_mode(project):
         raise ValueError(path + " is not valid JSON: " + str(error))
     if not isinstance(data, dict):
         raise ValueError(path + ' must hold a JSON object such as {"mode": "st-only"}')
+    return data
 
-    mode = data.get("mode", DEFAULT_MODE)
+
+def read_mode(project):
+    path = config_path(project)
+    mode = load_config(project).get("mode", DEFAULT_MODE)
     if mode not in MODES:
         raise ValueError(path + ": unknown mode " + repr(mode) + "; expected one of: " + ", ".join(MODES))
     return mode
