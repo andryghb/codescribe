@@ -14,6 +14,7 @@ from __future__ import print_function, unicode_literals
 
 import io
 import os
+import runpy
 import shutil
 import sys
 import tempfile
@@ -24,7 +25,8 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 sys.path.insert(0, os.path.join(REPO, "tools", "ci"))  # stubbed scriptengine
 
 import import_from_files  # noqa: E402
-from object_type import GUID_TYPE_MAPPING, ObjectType  # noqa: E402
+from object_type import GUID_TYPE_MAPPING, ObjectType, get_object_type  # noqa: E402
+import scriptengine  # noqa: E402
 import st_export  # noqa: E402
 import st_files  # noqa: E402
 import st_sync  # noqa: E402
@@ -168,6 +170,86 @@ def build_application():
     app.add(FakeObject("TaskConfig", ObjectType.TASK_CONFIGURATION))
     app.add(FakeObject("Library Manager", ObjectType.LIBRARY_MANAGER))
     return app
+
+
+class FakeProject(FakeObject):
+    """A project as scriptengine.projects holds it: the object tree and its file."""
+
+    def __init__(self, path, applications):
+        FakeObject.__init__(self, "Project", ObjectType.UNKNOWN)
+        self.path = path
+        self.dirty = False
+        self.closed = False
+        self.saved = False
+        for device_name, application in applications:
+            device = self.add(FakeObject(device_name, ObjectType.DEVICE))
+            device.add(application)
+
+    def close(self):
+        self.closed = True
+
+    def save(self):
+        self.saved = True
+
+
+class FakeProjects(object):
+    """scriptengine.projects: the primary project, and what opening a file gives."""
+
+    def __init__(self, primary, open_project=None):
+        self.primary = primary
+        self.by_path = {}
+        self._open_project = open_project
+
+    def open(self, path, primary=True):
+        project = self._open_project(path)
+        self.by_path[path] = project
+        if primary:
+            self.primary = project
+        return project
+
+    def get_by_path(self, path):
+        return self.by_path[path]
+
+
+class FakeUi(object):
+    def __init__(self):
+        self.infos = []
+        self.errors = []
+
+    def prompt(self, message, **kwargs):
+        return FakePromptResult.Yes
+
+    def info(self, message):
+        self.infos.append(message)
+
+    def error(self, message):
+        self.errors.append(message)
+
+
+class FakeSystem(object):
+    def __init__(self):
+        self.ui = FakeUi()
+
+
+class FakePromptResult(object):
+    Yes = "Yes"
+    No = "No"
+
+
+def run_script(file_name, projects):
+    """Run an entry script from src/ against projects; returns (the exception it raised or None, the ui)."""
+    saved = (scriptengine.projects, scriptengine.system, scriptengine.PromptResult)
+    scriptengine.projects = projects
+    scriptengine.system = FakeSystem()
+    scriptengine.PromptResult = FakePromptResult
+    ui = scriptengine.system.ui
+    try:
+        runpy.run_path(os.path.join(REPO, "src", file_name), run_name="__main__")
+        return None, ui
+    except Exception as error:
+        return error, ui
+    finally:
+        scriptengine.projects, scriptengine.system, scriptengine.PromptResult = saved
 
 
 def build_project(applications):
@@ -618,20 +700,49 @@ try:
     check_equal(
         "template loses what the import recreates",
         sorted(removed),
-        sorted(
-            ["FB_Motor", "ST_Point", "GVL", "PersistentVars", "Utils/F_Add", "Utils/", "LD_Main.Step", "FB_Mixed.Tick"]
-        ),
+        sorted(["FB_Motor", "ST_Point", "GVL", "Utils/F_Add", "Utils/", "LD_Main.Step", "FB_Mixed.Tick"]),
     )
     check_equal(
         "template keeps the rest",
         sorted(c.get_name() for c in app.get_children()),
-        sorted(["LD_Main", "FB_Mixed", "Visu", "TaskConfig", "Library Manager"]),
+        sorted(["LD_Main", "FB_Mixed", "PersistentVars", "Visu", "TaskConfig", "Library Manager"]),
+    )
+    check_equal(
+        "template keeps the persistent list as one",
+        get_object_type(find(app, "PersistentVars")),
+        ObjectType.GVL_PERSISTENT,
     )
     check_equal("the ladder POU keeps no ST method", [c.get_name() for c in find(app, "LD_Main").get_children()], [])
     check_equal(
         "a POU with a graphical member keeps the member and loses the ST one",
         [c.get_name() for c in find(app, "FB_Mixed").get_children()],
         ["Act"],
+    )
+
+    # --- a persistent list survives the template round trip as a persistent list ------------
+    round_folder = os.path.join(work, "round")
+    os.mkdir(round_folder)
+    st_export.StExporter().export_children(build_application(), round_folder)
+    report = st_sync.SyncReport()
+    st_sync.sync_directory(round_folder, app, "", report)
+    check_equal("round trip: nothing failed", report.failed, [])
+    check("round trip: the persistent list is not created", "PersistentVars.gvl.st" in report.unchanged, repr(report))
+    check_equal(
+        "round trip: the persistent list keeps its type",
+        get_object_type(find(app, "PersistentVars")),
+        ObjectType.GVL_PERSISTENT,
+    )
+    write(
+        os.path.join(round_folder, "PersistentVars.gvl.st"),
+        "VAR_GLOBAL PERSISTENT RETAIN\n\tp : INT;\n\tq : INT;\nEND_VAR\n",
+    )
+    report = st_sync.SyncReport()
+    st_sync.sync_directory(round_folder, app, "", report)
+    check_equal("round trip: a changed persistent list is updated in place", report.updated, ["PersistentVars.gvl.st"])
+    check_equal(
+        "round trip: and keeps its type",
+        get_object_type(find(app, "PersistentVars")),
+        ObjectType.GVL_PERSISTENT,
     )
 
     # --- the export folder holds the application's contents directly ------------------------
@@ -825,6 +936,91 @@ try:
     removed = st_sync.remove_tracked_objects(app.get_children())
     check_equal("only the ST POU leaves a mixed folder", removed, ["Diagrams/ST_One"])
     check_equal("the folder with the ladder POU stays", [c.get_name() for c in app.get_children()], ["Diagrams"])
+
+    # --- Update From Template checks the export folder before the template goes over the project
+    updates = os.path.join(work, "updates")
+    os.mkdir(updates)
+    project_path = os.path.join(updates, "Machine.project")
+    template_path = os.path.join(updates, "Machine_template_v1.project")
+    copy_path = os.path.join(updates, "Machine_before_update.project")
+    machine_folder = os.path.join(updates, "Machine")
+    write(project_path, "working project\n")
+    write(template_path, "template\n")
+
+    def open_stripped(path):
+        stripped = build_application()
+        st_sync.remove_tracked_objects(stripped.get_children())
+        return FakeProject(path, [("CODESYS_SoftPLC", stripped)])
+
+    working = FakeProject(project_path, [("CODESYS_SoftPLC", build_application())])
+    error, ui = run_script("script_update_from_template.py", FakeProjects(working, open_stripped))
+    check("update: a missing export folder is refused", "does not exist" in str(error), repr(error))
+    check_equal("update: then the project file is untouched", read(project_path), "working project\n")
+    check("update: and the project stays open", not working.closed)
+    check("update: and no copy is made", not os.path.exists(copy_path))
+
+    os.mkdir(machine_folder)
+    working = FakeProject(project_path, [("CODESYS_SoftPLC", build_application())])
+    error, ui = run_script("script_update_from_template.py", FakeProjects(working, open_stripped))
+    check("update: an export folder without .st files is refused", "No .st file" in str(error), repr(error))
+    check_equal("update: then too the project file is untouched", read(project_path), "working project\n")
+    check("update: and the project stays open too", not working.closed)
+
+    st_export.export_project(build_project([("CODESYS_SoftPLC", build_application())]), machine_folder)
+    working = FakeProject(project_path, [("CODESYS_SoftPLC", build_application())])
+    projects = FakeProjects(working, open_stripped)
+    error, ui = run_script("script_update_from_template.py", projects)
+    check("update: a good export folder goes through", error is None, repr(error))
+    check_equal("update: the working project file is kept beside it", read(copy_path), "working project\n")
+    check_equal("update: the template is copied over the project file", read(project_path), "template\n")
+    check("update: the updated project is saved", projects.primary is not working and projects.primary.saved)
+    check_equal(
+        "update: the persistent list is still one",
+        get_object_type(find(projects.primary, "CODESYS_SoftPLC", "Application", "PersistentVars")),
+        ObjectType.GVL_PERSISTENT,
+    )
+    check_equal("update: no error dialog", ui.errors, [])
+
+    # A file the import cannot apply: the error names the copy of the working project.
+    write(
+        os.path.join(machine_folder, "FB_Ghost.Run.st"),
+        "METHOD Run\nVAR\nEND_VAR\n// --- BEGIN IMPLEMENTATION ---\n\n;\n",
+    )
+    write(project_path, "working project\n")
+    working = FakeProject(project_path, [("CODESYS_SoftPLC", build_application())])
+    error, ui = run_script("script_update_from_template.py", FakeProjects(working, open_stripped))
+    check("update: a failed import names the copy", copy_path in str(error), repr(error))
+    check_equal("update: the copy holds the working project", read(copy_path), "working project\n")
+    os.remove(os.path.join(machine_folder, "FB_Ghost.Run.st"))
+
+    # --- Save As Template refuses a project with unsaved changes ----------------------------
+    new_template_path = os.path.join(updates, "Machine_template_v2.project")
+    write(project_path, "working project\n")
+
+    def open_copy(path):
+        return FakeProject(path, [("CODESYS_SoftPLC", build_application())])
+
+    working = FakeProject(project_path, [("CODESYS_SoftPLC", build_application())])
+    working.dirty = True
+    error, ui = run_script("script_save_as_template.py", FakeProjects(working, open_copy))
+    check("save as template: unsaved changes are refused", "unsaved changes" in str(error), repr(error))
+    check("save as template: then no template is written", not os.path.exists(new_template_path))
+    check("save as template: and the old one stays", os.path.exists(template_path))
+
+    working.dirty = False
+    projects = FakeProjects(working, open_copy)
+    error, ui = run_script("script_save_as_template.py", projects)
+    check("save as template: a saved project goes through", error is None, repr(error))
+    template = projects.get_by_path(new_template_path)
+    check("save as template: the template is saved", template.saved)
+    template_app = find(template, "CODESYS_SoftPLC", "Application")
+    check_equal(
+        "save as template: the persistent list stays in the template as one",
+        get_object_type(find(template_app, "PersistentVars")),
+        ObjectType.GVL_PERSISTENT,
+    )
+    check_equal("save as template: a plain GVL goes", template_app.find("GVL"), [])
+    check("save as template: the old template is deleted", not os.path.exists(template_path))
 finally:
     shutil.rmtree(work)
 

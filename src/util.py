@@ -296,6 +296,13 @@ def assert_project_open():
         raise ValueError("You must have a project open!")
 
 
+def assert_project_saved(project):
+    # Scripts that copy the project file would otherwise work from the last
+    # saved state and drop what is only in the open project.
+    if project.dirty:
+        raise ValueError("The project has unsaved changes. Save it, then run the script again. Nothing was changed.")
+
+
 def assert_path_exists(path):
     if not os.path.exists(path):
         raise ValueError("Path " + path + " does not exist")

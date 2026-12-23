@@ -268,8 +268,9 @@ def _sync_dut(parent_obj, name, content):
 
 def _sync_gvl(parent_obj, name, content):
     # A persistent variable list has its own GUID, so a freshly imported GVL
-    # can be either type. One that has to be created becomes a plain GVL; the
-    # declaration text decides what it holds.
+    # can be either type. The ScriptEngine can only create a plain GVL, which
+    # is why a template keeps its persistent lists for this to update in
+    # place; one that has to be created becomes a plain GVL.
     obj = _find_child(parent_obj, name, GVL_TYPES)
     if obj is None:
         _assert_name_free(parent_obj, name)
@@ -524,8 +525,9 @@ def remove_tracked_objects(children):
     Returns the names removed. A POU is removed only when all of its members
     are tracked, otherwise just its tracked members go and the POU shell
     stays for the import to update in place - removing it would take a
-    graphical member with it that nothing could bring back. A folder goes
-    once nothing is left in it.
+    graphical member with it that nothing could bring back. A persistent
+    variable list stays for the same reason: the import could only bring it
+    back as a plain GVL. A folder goes once nothing is left in it.
     """
     removed = []
     for obj in list(children):
@@ -539,7 +541,7 @@ def remove_tracked_objects(children):
                 removed.append(name + "/")
             continue
 
-        if obj_type in (ObjectType.DUT,) + GVL_TYPES:
+        if obj_type in (ObjectType.DUT, ObjectType.GVL):
             obj.remove()
             removed.append(name)
             continue
