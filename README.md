@@ -178,6 +178,51 @@ Library projects keep their POUs, DUTs, GVLs and folders directly under the proj
 
 Importing a library export back into a project is not yet supported.
 
+## Release
+
+`Release` builds the open project and packs its boot application for one machine, so the machine can be updated without a download from CODESYS. It is made for controllers that load a boot application from files, such as CODESYS Control for Raspberry Pi, where a script on the machine fetches the archive and installs it.
+
+Press the button while logged out. The script:
+
+1. asks for the machine and the version: the serial number of the machine, then a version number or `latest`, for example `m1001 1.4`. A serial number alone means `latest`.
+2. builds the active application and stops if the compiler reports an error. The errors are listed in the dialog.
+3. lets CODESYS write the boot application (`Application.app`, `Application.crc`) and the visualization files into a temporary folder.
+4. packs them into `<serial>_<version>.tgz` with a `MANIFEST` (serial number, version, build time, project, commit of the exported source) and `SHA256SUMS`.
+5. puts the archive where `codescribe.json` says, and reports what it did in a dialog.
+
+The settings are in the `codescribe.json` next to the `.project`, beside the mode:
+
+```json
+{
+    "mode": "st-only",
+    "release": {
+        "repo": "D:\\Repos\\machine_releases",
+        "folder": "D:\\Releases",
+        "serial": "m1001",
+        "version": "latest"
+    }
+}
+```
+
+| Setting   | Meaning                                                                                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`    | A clone of the release repository. The archive is written to `<repo>/<serial>/`, committed and pushed (`git push origin HEAD`) with the git login of this PC. A numbered release is also written as `<serial>_latest.tgz`. |
+| `folder`  | Any folder on this PC. The archive is written there as `<serial>_<version>.tgz`.                                                                                                                          |
+| `serial`  | The serial number the question proposes.                                                                                                                                                                 |
+| `version` | The version the question proposes. `latest` if not set.                                                                                                                                                  |
+| `git`     | The git program, where `git` is not on the PATH.                                                                                                                                                         |
+
+At least one of `repo` and `folder` has to be set; with both, the archive goes to both. A relative folder counts from the folder of the `.project`.
+
+Things to know:
+
+- The application has to be named `Application`: that is the boot application the machine loads.
+- The compile information of the project is updated to the released build (`create_boot_application` with `update_compile_info`). CODESYS can then log in to a machine that runs the release without a download. A controller that still runs an earlier download gets a download instead of an online change at the next login.
+- git runs without a window and cannot ask for a password or a passphrase. Clone the release repository so that a push works without a question: over HTTPS with the credential manager of Git for Windows, or over SSH with the key in an agent. If the push fails, the release stays committed in the clone and the dialog says so: run `git push` there.
+- A release under a version number that exists already replaces that archive. The earlier one stays in the history of the repository.
+- The `source` line of the manifest is the commit of the checkout that holds the exported source folder (`<project_name>`), with `+changes` when that folder has uncommitted changes. Export and commit before a release to make it exact.
+- The message view lists every file CODESYS wrote. A release without visualization files is made with a warning: the machine then keeps the screens it has.
+
 ## Project Templates
 
 CODESCRIBE exports the implementation logic of the project, not a complete copy (in `st-only` mode, only the structured text of it - see [ST-only mode](#st-only-mode)). An empty, but configured, underlying project file should also be committed to the repo to manage any other configuration that CODESYS provides (e.g. project level configuration, device configuration). For example, `Example Project_template_v1.project`:
@@ -274,7 +319,7 @@ Once installed, proceed to [Adding the Script Toolbar to CODESYS](#adding-the-sc
 
 5. Under Categories, scroll down, select ScriptEngine Commands and pick the script you want to add
 
-    - Scripts supplied by this repo are `Export To Files`, `Export Lib To Files`, `Import From Files`, `Save As Template` and `Update From Template`
+    - Scripts supplied by this repo are `Export To Files`, `Export Lib To Files`, `Import From Files`, `Save As Template`, `Update From Template` and `Release`
 
     ![Step 5](docs/step_5.png)
 
@@ -302,10 +347,10 @@ The scripts run inside the CODESYS ScriptEngine, which embeds IronPython 2.7:
 CI runs three jobs on every pull request (see `.github/workflows/ci.yml` and `tools/ci/`):
 
 - `ascii-check`: fails on any non-ASCII byte in `src/*.py`, then compiles every src file with Python 3.
-- `ironpython`: compiles every src file with real IronPython 2.7.12 (catches Python 2 syntax errors), imports the library modules against a stubbed `scriptengine` (catches module-scope errors), and runs the four renderer test suites and the two ST-only test suites under IronPython 2.7.
+- `ironpython`: compiles every src file with real IronPython 2.7.12 (catches Python 2 syntax errors), imports the library modules against a stubbed `scriptengine` (catches module-scope errors), and runs the four renderer test suites, the two ST-only test suites and the release test suite under IronPython 2.7.
 - `ladder`: runs the same test suites under Python 3.
 
-The ST-only tests (`tools/st/tests/`) drive the export, the import and the template stripping against a small fake of the ScriptEngine object tree, as CODESYS itself is not available in CI.
+The ST-only tests (`tools/st/tests/`) drive the export, the import and the template stripping against a small fake of the ScriptEngine object tree, as CODESYS itself is not available in CI. The release tests (`tools/release/tests/`) do the same for the build steps, and pack and publish real archives into a git repository in a temporary folder.
 
 Note that `python -m py_compile` under Python 3 is not a sufficient local check; it misses both failure classes above.
 

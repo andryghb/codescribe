@@ -60,6 +60,14 @@ jobs:
           .\ipy\net45\ipy.exe tools\st\tests\test_st_sync.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Release packs and publishes inside CODESYS: tar, gzip and git run
+      # through IronPython and .NET there.
+      - name: Release tests under IronPython 2.7
+        shell: pwsh
+        run: |
+          .\ipy\net45\ipy.exe tools\release\tests\test_release.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   ladder:
     name: ladder
     runs-on: ubuntu-latest
@@ -75,3 +83,5 @@ jobs:
         run: |
           python3 tools/st/tests/test_st_files.py
           python3 tools/st/tests/test_st_sync.py
+      - name: Release tests under Python 3
+        run: python3 tools/release/tests/test_release.py
